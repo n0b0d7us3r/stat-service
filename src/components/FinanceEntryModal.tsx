@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { Modal } from './Modal';
 import { ModalActions } from './ModalActions';
@@ -15,11 +15,11 @@ import type {
   TodayRates,
 } from '../types';
 import {
+  displayRateInputValue,
   displayRateToStored,
   formatMoney,
   formatRateQuote,
   rateQuote,
-  storedRateToDisplay,
 } from '../utils/finance';
 import { t } from '../i18n';
 
@@ -93,11 +93,14 @@ export function FinanceEntryModal({
   const isExpense = kind === 'expense';
   const [amount, setAmount] = useState(() => (entry ? String(entry.amount_cents / 100) : ''));
   const [currency, setCurrency] = useState(entry?.currency ?? baseCurrency);
-  const [rate, setRate] = useState(() => {
-    if (entry?.rate == null || entry.rate_currency !== baseCurrency) return '';
-    const { inverted } = rateQuote(entry.currency, baseCurrency);
-    return String(Number(storedRateToDisplay(entry.rate, inverted).toFixed(6)));
-  });
+  const initialCurrency = entry?.currency ?? baseCurrency;
+  const [rate, setRate] = useState(() => displayRateInputValue(
+    initialCurrency,
+    baseCurrency,
+    todayRates,
+    entry?.rate_currency === baseCurrency ? entry?.rate : undefined,
+  ));
+  const [rateTouched, setRateTouched] = useState(() => entry?.rate != null && entry.rate_currency === baseCurrency);
   const [rateMode, setRateMode] = useState<FinanceRateMode>(entry?.rate_mode ?? 'fixed');
   const [date, setDate] = useState(entry?.date ?? defaultDate);
   const [categoryId, setCategoryId] = useState(() => initialId(categories, entry?.category_id));
@@ -118,6 +121,13 @@ export function FinanceEntryModal({
   const convertedPreview = needsRate && storedRate && amountNumber > 0
     ? formatMoney(Math.round(amountNumber * 100 * storedRate), baseCurrency)
     : null;
+
+  useEffect(() => {
+    if (rateTouched || !needsRate) return;
+    const suggested = displayRateInputValue(currency, baseCurrency, todayRates);
+    if (!suggested) return;
+    setRate((current) => (current.trim() === '' ? suggested : current));
+  }, [baseCurrency, currency, needsRate, rateTouched, todayRates]);
 
   const missing: FinanceCollectionMode | null = categories.length === 0 ? kind : accounts.length === 0 ? 'account' : null;
 
@@ -227,8 +237,15 @@ export function FinanceEntryModal({
                 aria-label={t('financeCurrency')}
                 value={currency}
                 onChange={(event) => {
-                  setCurrency(event.target.value);
-                  setRate('');
+                  const next = event.target.value;
+                  setCurrency(next);
+                  if (next === baseCurrency) {
+                    setRate('');
+                    setRateTouched(false);
+                    return;
+                  }
+                  setRate(displayRateInputValue(next, baseCurrency, todayRates));
+                  setRateTouched(false);
                 }}
               >
                 {currencyOptions.map((code) => (
@@ -271,8 +288,11 @@ export function FinanceEntryModal({
                     inputMode="decimal"
                     className="task-editor-input"
                     value={rate}
-                    onChange={(event) => setRate(event.target.value.replace(/[^\d.,]/g, ''))}
-                    placeholder={todayRate ? String(Number(storedRateToDisplay(todayRate, quote.inverted).toFixed(4))) : '0'}
+                    onChange={(event) => {
+                      setRateTouched(true);
+                      setRate(event.target.value.replace(/[^\d.,]/g, ''));
+                    }}
+                    placeholder="0"
                     aria-label={t('financeRate')}
                     required
                   />

@@ -78,6 +78,25 @@ export function storedRateToDisplay(rate: number, inverted: boolean): number {
   return inverted ? 1 / rate : rate;
 }
 
+/** Значение для поля курса: из сохранённой операции или актуальный курс на сегодня. */
+export function displayRateInputValue(
+  currency: string,
+  baseCurrency: string,
+  todayRates: TodayRates | null,
+  storedRate?: number | null,
+): string {
+  if (currency === baseCurrency) return '';
+  if (storedRate != null && Number.isFinite(storedRate) && storedRate > 0) {
+    const { inverted } = rateQuote(currency, baseCurrency);
+    return String(Number(storedRateToDisplay(storedRate, inverted).toFixed(6)));
+  }
+  if (!todayRates || todayRates.base !== baseCurrency) return '';
+  const today = todayRates.rates[currency];
+  if (!today) return '';
+  const { inverted } = rateQuote(currency, baseCurrency);
+  return String(Number(storedRateToDisplay(today, inverted).toFixed(6)));
+}
+
 /** «1 USD = 2,99 BYN» по хранимому курсу (основная валюта за 1 единицу валюты операции). */
 export function formatRateQuote(currency: string, baseCurrency: string, rate: number): string {
   const quote = rateQuote(currency, baseCurrency);
