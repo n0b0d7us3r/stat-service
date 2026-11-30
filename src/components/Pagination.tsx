@@ -7,6 +7,7 @@ interface PaginationProps {
   totalPages: number;
   onPageChange: (page: number) => void;
   label?: string;
+  className?: string;
 }
 
 export function Pagination({
@@ -14,13 +15,14 @@ export function Pagination({
   totalPages,
   onPageChange,
   label = t('pages'),
+  className,
 }: PaginationProps) {
   if (totalPages <= 1) {
     return null;
   }
 
   return (
-    <nav className="app-pagination" aria-label={label}>
+    <nav className={['app-pagination', className].filter(Boolean).join(' ')} aria-label={label}>
       <button
         type="button"
         className="app-pagination-btn"

@@ -290,6 +290,7 @@
   "financeBalance": "Balance",
   "financeExpensesByCategory": "Expenses by category",
   "financeEntriesTitle": "Operations",
+  "financeEntriesPages": "Operation pages",
   "financeNoEntries": "No operations in this period",
   "financeNoExpenses": "No expenses in this period",
   "financeUncategorized": "Uncategorized",

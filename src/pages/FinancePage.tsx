@@ -19,6 +19,7 @@ import {
   transferListAmount,
 } from '../components/FinanceTransferDetailsModal';
 import { FilterSection, type FilterSectionHandle } from '../components/FilterSection';
+import { Pagination } from '../components/Pagination';
 import { SortSelect } from '../components/SortSelect';
 import { ApiError } from '../api/client';
 import {
@@ -61,6 +62,7 @@ import '../styles/FinancePage.css';
 type FinanceTab = 'all' | FinanceEntryKind;
 
 const TABS: FinanceTab[] = ['all', 'expense', 'income'];
+const FINANCE_ENTRIES_PAGE_SIZE = 50;
 const UNCATEGORIZED = { key: 'none', color: '#8e8e93', icon: 'list' };
 
 function sumCents(entries: FinanceEntry[]): number {
@@ -87,6 +89,7 @@ export function FinancePage() {
   const [selectedEntryId, setSelectedEntryId] = useState<number | null>(null);
   const [editingSelected, setEditingSelected] = useState(false);
   const [accountFilter, setAccountFilter] = useState('all');
+  const [entriesPage, setEntriesPage] = useState(1);
   const [todayRates, setTodayRates] = useState<TodayRates | null>(null);
   const [categories, setCategories] = useState<FinanceCategory[]>([]);
   const [accounts, setAccounts] = useState<FinanceAccount[]>([]);
@@ -277,6 +280,22 @@ export function FinancePage() {
       b.item.date.localeCompare(a.item.date) || b.item.created_at.localeCompare(a.item.created_at)
     ));
   }, [accountEntries, accountFilterValue, tab, transfers]);
+
+  const entriesTotalPages = Math.max(1, Math.ceil(listItems.length / FINANCE_ENTRIES_PAGE_SIZE));
+  const paginatedListItems = useMemo(() => {
+    const start = (entriesPage - 1) * FINANCE_ENTRIES_PAGE_SIZE;
+    return listItems.slice(start, start + FINANCE_ENTRIES_PAGE_SIZE);
+  }, [entriesPage, listItems]);
+
+  useEffect(() => {
+    setEntriesPage(1);
+  }, [tab, accountFilterValue, period.from, period.to]);
+
+  useEffect(() => {
+    if (entriesPage > entriesTotalPages) {
+      setEntriesPage(entriesTotalPages);
+    }
+  }, [entriesPage, entriesTotalPages]);
 
   const defaultEntryDate = (() => {
     const todayKey = formatLocalDate(new Date());
@@ -599,8 +618,9 @@ export function FinancePage() {
               {listItems.length === 0 ? (
                 <p className="finance-empty">{t('financeNoEntries')}</p>
               ) : (
+                <div className="finance-entries-block">
                 <ul className="finance-entries">
-                  {listItems.map((listItem) => {
+                  {paginatedListItems.map((listItem) => {
                     if (listItem.type === 'transfer') {
                       const transfer = listItem.item;
                       const from = transfer.from_account_id != null ? accountById.get(transfer.from_account_id) : undefined;
@@ -669,6 +689,16 @@ export function FinancePage() {
                     );
                   })}
                 </ul>
+                {entriesTotalPages > 1 && (
+                  <Pagination
+                    className="finance-entries-pagination"
+                    page={entriesPage}
+                    totalPages={entriesTotalPages}
+                    onPageChange={setEntriesPage}
+                    label={t('financeEntriesPages')}
+                  />
+                )}
+                </div>
               )}
             </section>
           </>

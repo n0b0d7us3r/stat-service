@@ -290,6 +290,7 @@
   "financeBalance": "Баланс",
   "financeExpensesByCategory": "Расходы по разделам",
   "financeEntriesTitle": "Операции",
+  "financeEntriesPages": "Страницы операций",
   "financeNoEntries": "За этот период операций нет",
   "financeNoExpenses": "За этот период расходов нет",
   "financeUncategorized": "Без раздела",

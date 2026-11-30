@@ -538,6 +538,36 @@
   letter-spacing: 0.06em;
 }
 
+.finance-entries-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.finance-entries-pagination {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--border);
+  background-color: transparent;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.finance-entries-pagination .app-pagination-info {
+  font-size: 0.8125rem;
+}
+
+.finance-entries-pagination .app-pagination-btn {
+  padding: 0.4rem 0.65rem;
+  font-size: 0.8125rem;
+  background: transparent;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
 .finance-breakdown,
 .finance-entries,
 .finance-category-list {
