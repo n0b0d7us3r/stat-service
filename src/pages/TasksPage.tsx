@@ -529,6 +529,7 @@ export function TasksPage() {
                 ))}
                 {activeTasksTotalPages > 1 && (
                   <CompactPagination
+                    variant="tasks"
                     page={activeTasksPage}
                     totalPages={activeTasksTotalPages}
                     onPageChange={setActiveTasksPage}
@@ -564,6 +565,7 @@ export function TasksPage() {
                 ))}
                 {completedTasksTotalPages > 1 && (
                   <CompactPagination
+                    variant="tasks"
                     page={completedTasksPage}
                     totalPages={completedTasksTotalPages}
                     onPageChange={setCompletedTasksPage}

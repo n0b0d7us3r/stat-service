@@ -723,6 +723,7 @@ export function FinancePage() {
                 </ul>
                 {entriesTotalPages > 1 && (
                   <CompactPagination
+                    variant="finance"
                     page={entriesPage}
                     totalPages={entriesTotalPages}
                     onPageChange={setEntriesPage}

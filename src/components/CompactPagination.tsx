@@ -6,18 +6,25 @@ interface CompactPaginationProps {
   totalPages: number;
   onPageChange: (page: number) => void;
   label?: string;
+  /** Оформление контейнера: задачи — рамка со всех сторон, финансы — только сверху. */
+  variant?: 'tasks' | 'finance';
 }
 
-/** Компактная полоса переключения страниц (без рамки контейнера и кнопок). */
+/** Компактная полоса переключения страниц (без рамки у кнопок). */
 export function CompactPagination({
   page,
   totalPages,
   onPageChange,
   label,
+  variant,
 }: CompactPaginationProps) {
+  const className = ['app-pagination--compact', variant && `app-pagination--compact--${variant}`]
+    .filter(Boolean)
+    .join(' ');
+
   return (
     <Pagination
-      className="app-pagination--compact"
+      className={className}
       page={page}
       totalPages={totalPages}
       onPageChange={onPageChange}
