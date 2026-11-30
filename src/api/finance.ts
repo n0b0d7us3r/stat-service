@@ -134,6 +134,18 @@ export async function createFinanceAccount(input: {
   return account;
 }
 
+export async function listFinanceAccounts(): Promise<FinanceAccount[]> {
+  const { accounts } = await apiFetch<{ accounts: FinanceAccount[] }>('/finance/accounts');
+  return accounts;
+}
+
+export async function archiveFinanceAccount(accountId: number): Promise<FinanceAccount> {
+  const { account } = await apiFetch<{ account: FinanceAccount }>(`/finance/accounts/${accountId}/archive`, {
+    method: 'POST',
+  });
+  return account;
+}
+
 export async function deleteFinanceAccount(accountId: number): Promise<void> {
   await apiFetch(`/finance/accounts/${accountId}`, { method: 'DELETE' });
 }

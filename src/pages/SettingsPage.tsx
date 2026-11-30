@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { CircleHelp } from 'lucide-react';
+import { CircleHelp, Trash2 } from 'lucide-react';
 import { Checkbox } from '../components/Checkbox';
 import { Layout } from '../components/Layout';
 import { PageTitle } from '../components/PageTitle';
@@ -11,11 +11,19 @@ import { ApiError } from '../api/client';
 import { changeEmail, changePassword } from '../api/auth';
 import { deleteFolder, getTaskBoard } from '../api/tasks';
 import { getUserSettings, updateUserSettings } from '../api/settings';
-import { clearRateOverride, getTodayRates, refreshTodayRates, setRateOverride } from '../api/finance';
+import {
+  clearRateOverride,
+  deleteFinanceAccount,
+  getTodayRates,
+  listFinanceAccounts,
+  refreshTodayRates,
+  setRateOverride,
+} from '../api/finance';
+import { FinanceIconBadge } from '../components/FinanceIconBadge';
 import { APP_NAME } from '../config/app';
 import { useAuth } from '../context/AuthContext';
 import { dateLocaleTag, locale, setLocale, t, type Locale } from '../i18n';
-import type { Folder, TodayRates, UserSettings } from '../types';
+import type { FinanceAccount, Folder, TodayRates, UserSettings } from '../types';
 import { notifyTaskBoardChanged } from '../utils/taskBoardEvents';
 import {
   FINANCE_CURRENCIES,
@@ -372,6 +380,85 @@ function FinanceSettings() {
   );
 }
 
+function ArchivedFinanceAccountsSettings() {
+  const [accounts, setAccounts] = useState<FinanceAccount[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [pendingId, setPendingId] = useState<number | null>(null);
+  const [confirmId, setConfirmId] = useState<number | null>(null);
+  const [error, setError] = useState('');
+
+  const loadAccounts = () => {
+    setLoading(true);
+    void listFinanceAccounts()
+      .then((list) => {
+        setAccounts(list.filter((account) => account.archived));
+        setError('');
+      })
+      .catch((err) => setError(errorText(err, t('settingsLoadFailed'))))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadAccounts();
+  }, []);
+
+  const handleDelete = async (accountId: number) => {
+    setPendingId(accountId);
+    setError('');
+    try {
+      await deleteFinanceAccount(accountId);
+      setConfirmId(null);
+      loadAccounts();
+    } catch (err) {
+      setError(errorText(err, t('financeDeleteAccountFailed')));
+    } finally {
+      setPendingId(null);
+    }
+  };
+
+  return (
+    <section className="settings-panel">
+      <SettingsPanelTitle hint={<p>{t('settingsArchivedFinanceAccountsHint')}</p>}>
+        {t('settingsArchivedFinanceAccounts')}
+      </SettingsPanelTitle>
+      {error && <p className="tasks-error">{error}</p>}
+      {loading ? (
+        <p className="settings-status">{t('settingsLoading')}</p>
+      ) : accounts.length === 0 ? (
+        <p className="settings-status">{t('settingsArchivedFinanceAccountsEmpty')}</p>
+      ) : (
+        <ul className="finance-category-list settings-archived-accounts-list">
+          {accounts.map((account) => (
+            <li key={account.id} className="finance-category-row">
+              <FinanceIconBadge icon={account.icon} color={account.color} size="sm" />
+              <span className="finance-category-row-name">{account.name}</span>
+              {confirmId === account.id ? (
+                <button
+                  type="button"
+                  className="finance-category-confirm"
+                  disabled={pendingId === account.id}
+                  onClick={() => void handleDelete(account.id)}
+                >
+                  {pendingId === account.id ? t('deleting') : t('delete')}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="finance-entry-delete"
+                  aria-label={`${t('delete')} ${account.name}`}
+                  onClick={() => setConfirmId(account.id)}
+                >
+                  <Trash2 size={16} />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function TaskFoldersSettings() {
   const [folders, setFolders] = useState<Folder[]>([]);
   const [selected, setSelected] = useState('');
@@ -695,6 +782,7 @@ export function SettingsPage() {
           <LanguageSettings />
           <TaskFoldersSettings />
           <FinanceSettings />
+          <ArchivedFinanceAccountsSettings />
           <section className="settings-panel">
             <SettingsPanelTitle>{t('settingsChangeEmail')}</SettingsPanelTitle>
             <EmailForm />

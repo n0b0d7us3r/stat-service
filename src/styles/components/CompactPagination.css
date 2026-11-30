@@ -1,0 +1,21 @@
+.app-pagination--compact {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.35rem 0.65rem;
+  background-color: transparent;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.app-pagination--compact .app-pagination-info {
+  font-size: 0.8125rem;
+}
+
+.app-pagination--compact .app-pagination-btn {
+  padding: 0.4rem 0.65rem;
+  font-size: 0.8125rem;
+  border: none;
+  background: transparent;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}

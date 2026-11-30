@@ -19,7 +19,7 @@ import {
   transferListAmount,
 } from '../components/FinanceTransferDetailsModal';
 import { FilterSection, type FilterSectionHandle } from '../components/FilterSection';
-import { Pagination } from '../components/Pagination';
+import { CompactPagination } from '../components/CompactPagination';
 import { SortSelect } from '../components/SortSelect';
 import { ApiError } from '../api/client';
 import {
@@ -157,9 +157,39 @@ export function FinancePage() {
     () => new Map(categories.map((category) => [category.id, category])),
     [categories],
   );
+  const activeAccounts = useMemo(
+    () => accounts.filter((account) => !account.archived),
+    [accounts],
+  );
   const accountById = useMemo(() => new Map(accounts.map((account) => [account.id, account])), [accounts]);
   const selectedEntry = entries.find((entry) => entry.id === selectedEntryId);
   const selectedTransfer = transfers.find((transfer) => transfer.id === selectedTransferId);
+  const entryModalAccounts = useMemo(() => {
+    const list = [...activeAccounts];
+    const entryAccountId = selectedEntry?.account_id;
+    if (entryAccountId != null) {
+      const extra = accountById.get(entryAccountId);
+      if (extra && !list.some((account) => account.id === entryAccountId)) {
+        list.push(extra);
+      }
+    }
+    return sortByName(list);
+  }, [activeAccounts, accountById, selectedEntry?.account_id]);
+  const transferModalAccounts = useMemo(() => {
+    const list = [...activeAccounts];
+    const addId = (id: number | null | undefined) => {
+      if (id == null) return;
+      const extra = accountById.get(id);
+      if (extra && !list.some((account) => account.id === id)) {
+        list.push(extra);
+      }
+    };
+    if (selectedTransfer) {
+      addId(selectedTransfer.from_account_id);
+      addId(selectedTransfer.to_account_id);
+    }
+    return sortByName(list);
+  }, [activeAccounts, accountById, selectedTransfer]);
 
   const categoryOf = useCallback((entry: FinanceEntry) => {
     const category = entry.category_id != null ? categoryById.get(entry.category_id) : undefined;
@@ -183,7 +213,8 @@ export function FinancePage() {
     return [...groups.values()].sort((a, b) => b.cents - a.cents);
   }, [categoryOf]);
 
-  const accountFilterValue = accountFilter !== 'all' && accountById.has(Number(accountFilter))
+  const accountFilterValue = accountFilter !== 'all'
+    && activeAccounts.some((account) => account.id === Number(accountFilter))
     ? accountFilter
     : 'all';
   const accountEntries = useMemo(
@@ -195,9 +226,9 @@ export function FinancePage() {
   const accountOptions = useMemo(
     () => [
       { value: 'all', label: t('financeAllAccounts') },
-      ...sortByName(accounts).map((account) => ({ value: String(account.id), label: account.name })),
+      ...sortByName(activeAccounts).map((account) => ({ value: String(account.id), label: account.name })),
     ],
-    [accounts],
+    [activeAccounts],
   );
 
   const { inCurrency, unconvertedCount } = useMemo(() => {
@@ -217,8 +248,8 @@ export function FinancePage() {
   const expenseInCurrency = useMemo(() => inCurrency.filter((entry) => entry.kind === 'expense'), [inCurrency]);
 
   const balanceRows = useMemo(
-    () => accountBalances(accounts, balances, currency, todayRates, enabledCurrencies),
-    [accounts, balances, currency, enabledCurrencies, todayRates],
+    () => accountBalances(activeAccounts, balances, currency, todayRates, enabledCurrencies),
+    [activeAccounts, balances, currency, enabledCurrencies, todayRates],
   );
 
   const balanceTotalCents = useMemo(
@@ -389,16 +420,17 @@ export function FinancePage() {
 
   const handleCollectionDeleted = (itemId: number) => {
     if (manageMode === 'account') {
-      setAccounts((current) => current.filter((account) => account.id !== itemId));
-      setEntries((current) => current.map((entry) => (
-        entry.account_id === itemId ? { ...entry, account_id: null } : entry
+      setAccounts((current) => current.map((account) => (
+        account.id === itemId ? { ...account, archived: true } : account
       )));
+      if (accountFilter === String(itemId)) {
+        setAccountFilter('all');
+      }
+      if (hiddenBalanceAccounts.includes(String(itemId))) {
+        const nextHidden = hiddenBalanceAccounts.filter((key) => key !== String(itemId));
+        void saveHiddenBalanceAccounts(nextHidden);
+      }
       void refreshBalances();
-      setTransfers((current) => current.map((transfer) => ({
-        ...transfer,
-        from_account_id: transfer.from_account_id === itemId ? null : transfer.from_account_id,
-        to_account_id: transfer.to_account_id === itemId ? null : transfer.to_account_id,
-      })));
       return;
     }
     setCategories((current) => current.filter((category) => category.id !== itemId));
@@ -451,7 +483,7 @@ export function FinancePage() {
                   </span>
                 </button>
 
-                {accounts.length > 0 && (
+                {activeAccounts.length > 0 && (
                   <SortSelect
                     className="finance-toolbar-account"
                     label={t('financeAccount')}
@@ -690,8 +722,7 @@ export function FinancePage() {
                   })}
                 </ul>
                 {entriesTotalPages > 1 && (
-                  <Pagination
-                    className="finance-entries-pagination"
+                  <CompactPagination
                     page={entriesPage}
                     totalPages={entriesTotalPages}
                     onPageChange={setEntriesPage}
@@ -709,7 +740,7 @@ export function FinancePage() {
         <FinanceEntryModal
           kind={entryKind}
           categories={categories.filter((category) => category.kind === entryKind)}
-          accounts={accounts}
+          accounts={activeAccounts}
           baseCurrency={currency}
           currencies={enabledCurrencies}
           todayRates={todayRates}
@@ -728,7 +759,7 @@ export function FinancePage() {
           key={manageMode}
           mode={manageMode}
           items={manageMode === 'account'
-            ? accounts
+            ? activeAccounts
             : categories.filter((category) => category.kind === manageMode)}
           onClose={() => setManageMode(null)}
           onCreated={handleCollectionCreated}
@@ -738,7 +769,7 @@ export function FinancePage() {
 
       {transferModalOpen && (
         <FinanceTransferModal
-          accounts={accounts}
+          accounts={activeAccounts}
           baseCurrency={currency}
           currencies={enabledCurrencies}
           defaultDate={defaultEntryDate}
@@ -753,7 +784,7 @@ export function FinancePage() {
 
       {selectedTransfer && (editingTransfer ? (
         <FinanceTransferModal
-          accounts={accounts}
+          accounts={transferModalAccounts}
           baseCurrency={currency}
           currencies={enabledCurrencies}
           defaultDate={selectedTransfer.date}
@@ -781,7 +812,7 @@ export function FinancePage() {
         <FinanceEntryModal
           kind={selectedEntry.kind}
           categories={categories.filter((category) => category.kind === selectedEntry.kind)}
-          accounts={accounts}
+          accounts={entryModalAccounts}
           baseCurrency={currency}
           currencies={enabledCurrencies}
           todayRates={todayRates}

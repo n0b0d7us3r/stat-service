@@ -4,15 +4,26 @@ import { getTodayRates } from './exchangeRatesService.js';
 import { DbError } from './projectsService.js';
 import { FINANCE_CURRENCIES, getUserSettings } from './settingsService.js';
 import { normalizeColor } from './tasksService.js';
+function readFinanceAccount(row) {
+    return { ...row, archived: row.archived === 1 };
+}
 export function getFinanceBalances(userId) {
     const rows = queryAll(getUserDb(userId), `SELECT account_id, currency, SUM(cents) AS cents FROM (
-       SELECT account_id, currency,
-              CASE kind WHEN 'income' THEN amount_cents ELSE -amount_cents END AS cents
-       FROM finance_entries
+       SELECT e.account_id, e.currency,
+              CASE e.kind WHEN 'income' THEN e.amount_cents ELSE -e.amount_cents END AS cents
+       FROM finance_entries e
+       LEFT JOIN finance_accounts a ON a.id = e.account_id
+       WHERE e.account_id IS NULL OR IFNULL(a.archived, 0) = 0
        UNION ALL
-       SELECT from_account_id, currency, -amount_cents FROM finance_transfers
+       SELECT t.from_account_id, t.currency, -t.amount_cents
+       FROM finance_transfers t
+       LEFT JOIN finance_accounts a ON a.id = t.from_account_id
+       WHERE t.from_account_id IS NULL OR IFNULL(a.archived, 0) = 0
        UNION ALL
-       SELECT to_account_id, to_currency, to_amount_cents FROM finance_transfers
+       SELECT t.to_account_id, t.to_currency, t.to_amount_cents
+       FROM finance_transfers t
+       LEFT JOIN finance_accounts a ON a.id = t.to_account_id
+       WHERE t.to_account_id IS NULL OR IFNULL(a.archived, 0) = 0
      )
      GROUP BY account_id, currency
      HAVING SUM(cents) != 0`);
@@ -23,7 +34,13 @@ const MAX_CATEGORY_NAME_LENGTH = 40;
 const MAX_NOTE_LENGTH = 200;
 const MAX_AMOUNT_CENTS = 100_000_000_000;
 const CATEGORY_COLUMNS = 'id, kind, name, color, icon, created_at';
-const ACCOUNT_COLUMNS = 'id, name, color, icon, created_at';
+const ACCOUNT_COLUMNS = 'id, name, color, icon, created_at, archived';
+function listFinanceAccountsFromDb(db) {
+    return queryAll(db, `SELECT ${ACCOUNT_COLUMNS} FROM finance_accounts ORDER BY name COLLATE NOCASE ASC`).map(readFinanceAccount);
+}
+export function listFinanceAccounts(userId) {
+    return listFinanceAccountsFromDb(getUserDb(userId));
+}
 const ENTRY_COLUMNS = 'id, kind, amount_cents, currency, category_id, account_id, rate, rate_currency, rate_mode, date, note, created_at';
 const TRANSFER_COLUMNS = 'id, from_account_id, to_account_id, amount_cents, currency, to_amount_cents, to_currency, rate, fee_cents, date, note, created_at';
 function normalizeKind(value) {
@@ -102,7 +119,7 @@ export function getFinanceOverview(userId, from, to) {
     const db = getUserDb(userId);
     const [start, end] = from <= to ? [from, to] : [to, from];
     const categories = queryAll(db, `SELECT ${CATEGORY_COLUMNS} FROM finance_categories ORDER BY name COLLATE NOCASE ASC`);
-    const accounts = queryAll(db, `SELECT ${ACCOUNT_COLUMNS} FROM finance_accounts ORDER BY name COLLATE NOCASE ASC`);
+    const accounts = listFinanceAccountsFromDb(db);
     const entries = queryAll(db, `SELECT ${ENTRY_COLUMNS} FROM finance_entries WHERE date BETWEEN ? AND ? ORDER BY date DESC, id DESC`, [start, end]);
     const transfers = queryAll(db, `SELECT ${TRANSFER_COLUMNS} FROM finance_transfers WHERE date BETWEEN ? AND ? ORDER BY date DESC, id DESC`, [start, end]);
     const { baseCurrency, hiddenBalanceAccounts, enabledCurrencies } = getUserSettings(userId);
@@ -134,7 +151,7 @@ export function createFinanceAccount(userId, input) {
     if (icon !== 'card' && icon !== 'cash' && icon !== 'piggy') {
         throw new DbError('Выберите иконку');
     }
-    const existing = queryAll(db, 'SELECT name FROM finance_accounts');
+    const existing = queryAll(db, 'SELECT name FROM finance_accounts WHERE archived = 0');
     if (existing.some((account) => account.name.localeCompare(name, 'ru', { sensitivity: 'accent' }) === 0)) {
         throw new DbError('Такой счёт уже есть');
     }
@@ -143,12 +160,21 @@ export function createFinanceAccount(userId, input) {
     if (!account) {
         throw new DbError('Не удалось создать счёт');
     }
-    return account;
+    return readFinanceAccount(account);
+}
+export function archiveFinanceAccount(userId, accountId) {
+    const db = getUserDb(userId);
+    const existing = queryOne(db, `SELECT ${ACCOUNT_COLUMNS} FROM finance_accounts WHERE id = ?`, [accountId]);
+    if (!existing || existing.archived === 1) {
+        return null;
+    }
+    runStatement(db, 'UPDATE finance_accounts SET archived = 1 WHERE id = ?', [accountId]);
+    return readFinanceAccount({ ...existing, archived: 1 });
 }
 export function deleteFinanceAccount(userId, accountId) {
     const db = getUserDb(userId);
-    const existing = queryOne(db, 'SELECT id FROM finance_accounts WHERE id = ?', [accountId]);
-    if (!existing) {
+    const existing = queryOne(db, 'SELECT id, archived FROM finance_accounts WHERE id = ?', [accountId]);
+    if (!existing || existing.archived !== 1) {
         return false;
     }
     db.transaction(() => {
@@ -220,7 +246,7 @@ function normalizeEntryInput(userId, db, kind, input) {
     if (!Number.isInteger(accountId) || accountId <= 0) {
         throw new DbError('Выберите счёт');
     }
-    if (!queryOne(db, 'SELECT id FROM finance_accounts WHERE id = ?', [accountId])) {
+    if (!queryOne(db, 'SELECT id FROM finance_accounts WHERE id = ? AND archived = 0', [accountId])) {
         throw new DbError('Счёт не найден');
     }
     return { amountCents, currency, categoryId, accountId, rate, rateCurrency, rateMode, date, note };
@@ -268,7 +294,7 @@ function requireAccount(db, raw) {
     if (!Number.isInteger(accountId) || accountId <= 0) {
         throw new DbError('Выберите счёт');
     }
-    if (!queryOne(db, 'SELECT id FROM finance_accounts WHERE id = ?', [accountId])) {
+    if (!queryOne(db, 'SELECT id FROM finance_accounts WHERE id = ? AND archived = 0', [accountId])) {
         throw new DbError('Счёт не найден');
     }
     return accountId;

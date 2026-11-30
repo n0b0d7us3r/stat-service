@@ -314,6 +314,12 @@ function migrateToV20(db: Database.Database): void {
   }
 }
 
+function migrateToV21(db: Database.Database): void {
+  if (!columnExists(db, 'finance_accounts', 'archived')) {
+    db.exec('ALTER TABLE finance_accounts ADD COLUMN archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1))');
+  }
+}
+
 function migrateToV18(db: Database.Database): void {
   if (!columnExists(db, 'finance_entries', 'rate_mode')) {
     db.exec("ALTER TABLE finance_entries ADD COLUMN rate_mode TEXT NOT NULL DEFAULT 'fixed'");
@@ -440,6 +446,12 @@ export function applyUserDataSchema(db: Database.Database): void {
   if (version < 20) {
     migrateToV20(db);
     version = 20;
+    setSchemaVersion(db, version);
+  }
+
+  if (version < 21) {
+    migrateToV21(db);
+    version = 21;
     setSchemaVersion(db, version);
   }
 }

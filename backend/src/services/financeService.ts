@@ -23,6 +23,13 @@ export interface FinanceAccount {
   color: string;
   icon: string;
   created_at: string;
+  archived: boolean;
+}
+
+type FinanceAccountRow = Omit<FinanceAccount, 'archived'> & { archived: number };
+
+function readFinanceAccount(row: FinanceAccountRow): FinanceAccount {
+  return { ...row, archived: row.archived === 1 };
 }
 
 export interface FinanceEntry {
@@ -66,14 +73,22 @@ export interface FinanceBalance {
 export function getFinanceBalances(userId: number): FinanceBalance[] {
   const rows = queryAll<FinanceBalance>(
     getUserDb(userId),
-    `SELECT account_id, currency, SUM(cents) AS cents FROM (
-       SELECT account_id, currency,
-              CASE kind WHEN 'income' THEN amount_cents ELSE -amount_cents END AS cents
-       FROM finance_entries
+  `SELECT account_id, currency, SUM(cents) AS cents FROM (
+       SELECT e.account_id, e.currency,
+              CASE e.kind WHEN 'income' THEN e.amount_cents ELSE -e.amount_cents END AS cents
+       FROM finance_entries e
+       LEFT JOIN finance_accounts a ON a.id = e.account_id
+       WHERE e.account_id IS NULL OR IFNULL(a.archived, 0) = 0
        UNION ALL
-       SELECT from_account_id, currency, -amount_cents FROM finance_transfers
+       SELECT t.from_account_id, t.currency, -t.amount_cents
+       FROM finance_transfers t
+       LEFT JOIN finance_accounts a ON a.id = t.from_account_id
+       WHERE t.from_account_id IS NULL OR IFNULL(a.archived, 0) = 0
        UNION ALL
-       SELECT to_account_id, to_currency, to_amount_cents FROM finance_transfers
+       SELECT t.to_account_id, t.to_currency, t.to_amount_cents
+       FROM finance_transfers t
+       LEFT JOIN finance_accounts a ON a.id = t.to_account_id
+       WHERE t.to_account_id IS NULL OR IFNULL(a.archived, 0) = 0
      )
      GROUP BY account_id, currency
      HAVING SUM(cents) != 0`,
@@ -109,7 +124,18 @@ const MAX_NOTE_LENGTH = 200;
 const MAX_AMOUNT_CENTS = 100_000_000_000;
 
 const CATEGORY_COLUMNS = 'id, kind, name, color, icon, created_at';
-const ACCOUNT_COLUMNS = 'id, name, color, icon, created_at';
+const ACCOUNT_COLUMNS = 'id, name, color, icon, created_at, archived';
+
+function listFinanceAccountsFromDb(db: Database.Database): FinanceAccount[] {
+  return queryAll<FinanceAccountRow>(
+    db,
+    `SELECT ${ACCOUNT_COLUMNS} FROM finance_accounts ORDER BY name COLLATE NOCASE ASC`,
+  ).map(readFinanceAccount);
+}
+
+export function listFinanceAccounts(userId: number): FinanceAccount[] {
+  return listFinanceAccountsFromDb(getUserDb(userId));
+}
 const ENTRY_COLUMNS =
   'id, kind, amount_cents, currency, category_id, account_id, rate, rate_currency, rate_mode, date, note, created_at';
 const TRANSFER_COLUMNS =
@@ -201,10 +227,7 @@ export function getFinanceOverview(userId: number, from: string, to: string): Fi
     db,
     `SELECT ${CATEGORY_COLUMNS} FROM finance_categories ORDER BY name COLLATE NOCASE ASC`,
   );
-  const accounts = queryAll<FinanceAccount>(
-    db,
-    `SELECT ${ACCOUNT_COLUMNS} FROM finance_accounts ORDER BY name COLLATE NOCASE ASC`,
-  );
+  const accounts = listFinanceAccountsFromDb(db);
   const entries = queryAll<FinanceEntry>(
     db,
     `SELECT ${ENTRY_COLUMNS} FROM finance_entries WHERE date BETWEEN ? AND ? ORDER BY date DESC, id DESC`,
@@ -251,13 +274,16 @@ export function createFinanceAccount(
     throw new DbError('Выберите иконку');
   }
 
-  const existing = queryAll<{ name: string }>(db, 'SELECT name FROM finance_accounts');
+  const existing = queryAll<{ name: string }>(
+    db,
+    'SELECT name FROM finance_accounts WHERE archived = 0',
+  );
   if (existing.some((account) => account.name.localeCompare(name, 'ru', { sensitivity: 'accent' }) === 0)) {
     throw new DbError('Такой счёт уже есть');
   }
 
   const result = db.prepare('INSERT INTO finance_accounts (name, color, icon) VALUES (?, ?, ?)').run(name, color, icon);
-  const account = queryOne<FinanceAccount>(
+  const account = queryOne<FinanceAccountRow>(
     db,
     `SELECT ${ACCOUNT_COLUMNS} FROM finance_accounts WHERE id = ?`,
     [Number(result.lastInsertRowid)],
@@ -265,13 +291,27 @@ export function createFinanceAccount(
   if (!account) {
     throw new DbError('Не удалось создать счёт');
   }
-  return account;
+  return readFinanceAccount(account);
+}
+
+export function archiveFinanceAccount(userId: number, accountId: number): FinanceAccount | null {
+  const db = getUserDb(userId);
+  const existing = queryOne<FinanceAccountRow>(db, `SELECT ${ACCOUNT_COLUMNS} FROM finance_accounts WHERE id = ?`, [accountId]);
+  if (!existing || existing.archived === 1) {
+    return null;
+  }
+  runStatement(db, 'UPDATE finance_accounts SET archived = 1 WHERE id = ?', [accountId]);
+  return readFinanceAccount({ ...existing, archived: 1 });
 }
 
 export function deleteFinanceAccount(userId: number, accountId: number): boolean {
   const db = getUserDb(userId);
-  const existing = queryOne<{ id: number }>(db, 'SELECT id FROM finance_accounts WHERE id = ?', [accountId]);
-  if (!existing) {
+  const existing = queryOne<{ id: number; archived: number }>(
+    db,
+    'SELECT id, archived FROM finance_accounts WHERE id = ?',
+    [accountId],
+  );
+  if (!existing || existing.archived !== 1) {
     return false;
   }
 
@@ -378,7 +418,7 @@ function normalizeEntryInput(userId: number, db: Database.Database, kind: Financ
   if (!Number.isInteger(accountId) || accountId <= 0) {
     throw new DbError('Выберите счёт');
   }
-  if (!queryOne<{ id: number }>(db, 'SELECT id FROM finance_accounts WHERE id = ?', [accountId])) {
+  if (!queryOne<{ id: number }>(db, 'SELECT id FROM finance_accounts WHERE id = ? AND archived = 0', [accountId])) {
     throw new DbError('Счёт не найден');
   }
 
@@ -456,7 +496,7 @@ function requireAccount(db: Database.Database, raw: unknown): number {
   if (!Number.isInteger(accountId) || accountId <= 0) {
     throw new DbError('Выберите счёт');
   }
-  if (!queryOne<{ id: number }>(db, 'SELECT id FROM finance_accounts WHERE id = ?', [accountId])) {
+  if (!queryOne<{ id: number }>(db, 'SELECT id FROM finance_accounts WHERE id = ? AND archived = 0', [accountId])) {
     throw new DbError('Счёт не найден');
   }
   return accountId;

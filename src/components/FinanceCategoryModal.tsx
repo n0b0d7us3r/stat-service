@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Archive, Trash2 } from 'lucide-react';
 import { Modal } from './Modal';
 import { FinanceIconBadge } from './FinanceIconBadge';
 import { ApiError } from '../api/client';
 import {
+  archiveFinanceAccount,
   createFinanceAccount,
   createFinanceCategory,
-  deleteFinanceAccount,
   deleteFinanceCategory,
 } from '../api/finance';
 import type { FinanceAccount, FinanceCategory } from '../types';
@@ -54,7 +54,7 @@ const COPY: Record<FinanceCollectionMode, {
     title: 'financeAccountManageTitle',
     list: 'financeAccounts',
     placeholder: 'financeAccountNamePlaceholder',
-    deleteHint: 'financeAccountDeleteHint',
+    deleteHint: 'financeAccountArchiveHint',
     color: 6,
     icon: 'card',
   },
@@ -103,7 +103,7 @@ export function FinanceCategoryModal({ mode, items, onClose, onCreated, onDelete
 
     try {
       if (mode === 'account') {
-        await deleteFinanceAccount(itemId);
+        await archiveFinanceAccount(itemId);
       } else {
         await deleteFinanceCategory(itemId);
       }
@@ -188,16 +188,18 @@ export function FinanceCategoryModal({ mode, items, onClose, onCreated, onDelete
                       disabled={deletingId === item.id}
                       onClick={() => void handleDelete(item.id)}
                     >
-                      {deletingId === item.id ? t('deleting') : t('delete')}
+                      {deletingId === item.id
+                        ? (mode === 'account' ? t('archiving') : t('deleting'))
+                        : (mode === 'account' ? t('archive') : t('delete'))}
                     </button>
                   ) : (
                     <button
                       type="button"
                       className="finance-entry-delete"
-                      aria-label={`${t('delete')} ${item.name}`}
+                      aria-label={`${mode === 'account' ? t('archive') : t('delete')} ${item.name}`}
                       onClick={() => setConfirmId(item.id)}
                     >
-                      <Trash2 size={16} />
+                      {mode === 'account' ? <Archive size={16} /> : <Trash2 size={16} />}
                     </button>
                   )}
                 </li>

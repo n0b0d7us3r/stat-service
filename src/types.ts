@@ -194,6 +194,7 @@ export interface FinanceAccount {
   color: string;
   icon: string;
   created_at: string;
+  archived: boolean;
 }
 
 export interface FinanceEntry {

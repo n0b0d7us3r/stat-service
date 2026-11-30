@@ -4,6 +4,7 @@ import { Layout } from '../components/Layout';
 import { Modal } from '../components/Modal';
 import { ModalActions } from '../components/ModalActions';
 import { Checkbox } from '../components/Checkbox';
+import { CompactPagination } from '../components/CompactPagination';
 import { FilterSection } from '../components/FilterSection';
 import { SortSelect } from '../components/SortSelect';
 import { TaskEditorModal } from '../components/TaskEditorModal';
@@ -22,6 +23,8 @@ import { notifyTaskBoardChanged, TASK_BOARD_CHANGED } from '../utils/taskBoardEv
 import { compareTasks, formatTagName, isTaskOverdue, priorityLabel } from '../utils/taskUi';
 import { useAchievementCelebration } from '../context/AchievementCelebrationContext';
 import '../styles/TasksPage.css';
+
+const TASKS_PAGE_SIZE = 10;
 
 function errorText(error: unknown, fallback: string): string {
   return error instanceof ApiError ? error.message : fallback;
@@ -99,6 +102,8 @@ export function TasksPage() {
   const [sort, setSort] = useState<TaskSortMode>('created');
   const [tagFilter, setTagFilter] = useState('all');
   const [showCompleted, setShowCompleted] = useState(false);
+  const [activeTasksPage, setActiveTasksPage] = useState(1);
+  const [completedTasksPage, setCompletedTasksPage] = useState(1);
   const [editorTask, setEditorTask] = useState<Task | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [tagManageOpen, setTagManageOpen] = useState(false);
@@ -198,7 +203,39 @@ export function TasksPage() {
       }
       return b.id - a.id;
     });
-  const completedByDay = useMemo(() => groupCompletedByDay(completedTasks), [completedTasks]);
+  const activeTasksTotalPages = Math.max(1, Math.ceil(activeTasks.length / TASKS_PAGE_SIZE));
+  const paginatedActiveTasks = useMemo(() => {
+    const start = (activeTasksPage - 1) * TASKS_PAGE_SIZE;
+    return activeTasks.slice(start, start + TASKS_PAGE_SIZE);
+  }, [activeTasks, activeTasksPage]);
+
+  const completedTasksTotalPages = Math.max(1, Math.ceil(completedTasks.length / TASKS_PAGE_SIZE));
+  const paginatedCompletedTasks = useMemo(() => {
+    const start = (completedTasksPage - 1) * TASKS_PAGE_SIZE;
+    return completedTasks.slice(start, start + TASKS_PAGE_SIZE);
+  }, [completedTasks, completedTasksPage]);
+
+  const completedByDay = useMemo(
+    () => groupCompletedByDay(paginatedCompletedTasks),
+    [paginatedCompletedTasks],
+  );
+
+  useEffect(() => {
+    setActiveTasksPage(1);
+    setCompletedTasksPage(1);
+  }, [sort, tagFilter, openFolderId]);
+
+  useEffect(() => {
+    if (activeTasksPage > activeTasksTotalPages) {
+      setActiveTasksPage(activeTasksTotalPages);
+    }
+  }, [activeTasksPage, activeTasksTotalPages]);
+
+  useEffect(() => {
+    if (completedTasksPage > completedTasksTotalPages) {
+      setCompletedTasksPage(completedTasksTotalPages);
+    }
+  }, [completedTasksPage, completedTasksTotalPages]);
 
   const openCreate = () => {
     setEditorTask(null);
@@ -481,7 +518,7 @@ export function TasksPage() {
 
             {activeTasks.length > 0 && (
               <section className="tasks-list" aria-label={t('activeTasks')}>
-                {activeTasks.map((task) => (
+                {paginatedActiveTasks.map((task) => (
                   <TaskCard
                     key={task.id}
                     task={task}
@@ -490,6 +527,14 @@ export function TasksPage() {
                     onEdit={openEdit}
                   />
                 ))}
+                {activeTasksTotalPages > 1 && (
+                  <CompactPagination
+                    page={activeTasksPage}
+                    totalPages={activeTasksTotalPages}
+                    onPageChange={setActiveTasksPage}
+                    label={t('tasksActivePages')}
+                  />
+                )}
               </section>
             )}
 
@@ -517,6 +562,14 @@ export function TasksPage() {
                     </div>
                   </div>
                 ))}
+                {completedTasksTotalPages > 1 && (
+                  <CompactPagination
+                    page={completedTasksPage}
+                    totalPages={completedTasksTotalPages}
+                    onPageChange={setCompletedTasksPage}
+                    label={t('tasksCompletedPages')}
+                  />
+                )}
               </section>
             )}
           </div>

@@ -19,7 +19,9 @@ import {
   createFinanceCategory,
   createFinanceEntry,
   createFinanceTransfer,
+  archiveFinanceAccount,
   deleteFinanceAccount,
+  listFinanceAccounts,
   deleteFinanceTransfer,
   getFinanceBalances,
   updateFinanceTransfer,
@@ -756,6 +758,24 @@ app.post('/api/finance/accounts', requireAuth, (req: AuthRequest, res) => {
     }
     throw error;
   }
+});
+
+app.get('/api/finance/accounts', requireAuth, (req: AuthRequest, res) => {
+  res.json({ accounts: listFinanceAccounts(req.user!.id) });
+});
+
+app.post('/api/finance/accounts/:accountId/archive', requireAuth, (req: AuthRequest, res) => {
+  const accountId = Number(req.params.accountId);
+  if (!Number.isInteger(accountId) || accountId <= 0) {
+    res.status(400).json({ message: 'Некорректный счёт' });
+    return;
+  }
+  const account = archiveFinanceAccount(req.user!.id, accountId);
+  if (!account) {
+    res.status(404).json({ message: 'Счёт не найден' });
+    return;
+  }
+  res.json({ account });
 });
 
 app.delete('/api/finance/accounts/:accountId', requireAuth, (req: AuthRequest, res) => {
