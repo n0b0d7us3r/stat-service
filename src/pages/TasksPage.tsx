@@ -539,8 +539,12 @@ export function TasksPage() {
               </section>
             )}
 
+            {showCompleted && completedTasks.length > 0 && activeTasks.length > 0 && (
+              <hr className="tasks-active-completed-divider" />
+            )}
+
             {showCompleted && completedTasks.length > 0 && (
-              <section className="tasks-list" aria-label={t('completedTasks')}>
+              <section className="tasks-list tasks-list-completed" aria-label={t('completedTasks')}>
                 <h2 className="tasks-section-title">{t('completedSection')}</h2>
                 {completedByDay.map((group) => (
                   <div key={group.day || 'undated'} className="tasks-completed-day">

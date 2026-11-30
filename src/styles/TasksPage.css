@@ -123,6 +123,22 @@
   color: var(--primary-dark);
 }
 
+.tasks-active-completed-divider {
+  display: block;
+  box-sizing: border-box;
+  width: 30%;
+  max-width: 100%;
+  align-self: flex-start;
+  margin: 0.75rem 0 1.25rem;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.tasks-list-completed .tasks-section-title {
+  margin-top: 0;
+}
+
 .tasks-completed-day {
   display: flex;
   flex-direction: column;
@@ -938,6 +954,10 @@
 
 @media (max-width: 1100px) {
   .task-card {
+    width: 100%;
+  }
+
+  .tasks-active-completed-divider {
     width: 100%;
   }
 
