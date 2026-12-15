@@ -210,6 +210,7 @@ export interface FinanceEntry {
   date: string;
   note: string;
   created_at: string;
+  balance_after_cents: number | null;
 }
 
 export type FinanceRateMode = 'fixed' | 'floating';
@@ -240,6 +241,8 @@ export interface FinanceTransfer {
   date: string;
   note: string;
   created_at: string;
+  from_balance_after_cents: number | null;
+  to_balance_after_cents: number | null;
 }
 
 export interface TodayRates {

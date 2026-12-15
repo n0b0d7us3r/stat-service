@@ -16,6 +16,7 @@ import { FinanceBalanceAccounts, FinanceBalanceTotal, accountBalances } from '..
 import {
   FinanceTransferDetailsModal,
   TRANSFER_COLOR,
+  transferBalanceAfterForAccount,
   transferListAmount,
 } from '../components/FinanceTransferDetailsModal';
 import { FilterSection, type FilterSectionHandle } from '../components/FilterSection';
@@ -47,6 +48,7 @@ import {
   DEFAULT_CURRENCY,
   FINANCE_CURRENCIES,
   formatMoney,
+  formatSignedMoney,
   formatPeriod,
   formatPeriodCompact,
   monthPeriod,
@@ -659,9 +661,15 @@ export function FinancePage() {
                       const to = transfer.to_account_id != null ? accountById.get(transfer.to_account_id) : undefined;
                       const accountId = accountFilterValue === 'all' ? null : Number(accountFilterValue);
                       const transferAmount = transferListAmount(transfer, accountId);
+                      const balanceAfter = transferBalanceAfterForAccount(transfer, accountId);
                       const meta = [
                         formatEntryDate(transfer.date),
                         `${from?.name ?? t('financeNoAccount')} → ${to?.name ?? t('financeNoAccount')}`,
+                        balanceAfter
+                          ? t('financeBalanceAfterShort', {
+                            amount: formatSignedMoney(balanceAfter.cents, balanceAfter.currency),
+                          })
+                          : null,
                         transfer.note,
                       ].filter(Boolean).join(' · ');
                       return (
@@ -696,7 +704,16 @@ export function FinancePage() {
                     const category = categoryOf(entry);
                     const account = entry.account_id != null ? accountById.get(entry.account_id) : undefined;
                     const amount = formatMoney(entry.amount_cents, entry.currency);
-                    const meta = [formatEntryDate(entry.date), account?.name, entry.note].filter(Boolean).join(' · ');
+                    const meta = [
+                      formatEntryDate(entry.date),
+                      account?.name,
+                      entry.balance_after_cents != null
+                        ? t('financeBalanceAfterShort', {
+                          amount: formatSignedMoney(entry.balance_after_cents, entry.currency),
+                        })
+                        : null,
+                      entry.note,
+                    ].filter(Boolean).join(' · ');
                     return (
                       <li key={`entry-${entry.id}`}>
                         <button

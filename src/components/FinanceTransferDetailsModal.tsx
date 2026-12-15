@@ -5,7 +5,7 @@ import { FinanceIconBadge } from './FinanceIconBadge';
 import { dateLocaleTag, t } from '../i18n';
 import type { FinanceAccount, FinanceTransfer } from '../types';
 import { parseLocalDate } from '../utils/date';
-import { formatMoney, formatTransferRateQuote } from '../utils/finance';
+import { formatMoney, formatSignedMoney, formatTransferRateQuote } from '../utils/finance';
 import { TRANSFER_ICON } from '../utils/financeIcons';
 
 export const TRANSFER_COLOR = '#0a84ff';
@@ -32,6 +32,20 @@ export type TransferListAmount = {
 };
 
 /** Сумма перевода в списке операций с учётом выбранного счёта. */
+export function transferBalanceAfterForAccount(
+  transfer: FinanceTransfer,
+  accountId: number | null,
+): { cents: number; currency: string } | null {
+  if (accountId == null) return null;
+  if (transfer.to_account_id === accountId && transfer.to_balance_after_cents != null) {
+    return { cents: transfer.to_balance_after_cents, currency: transfer.to_currency };
+  }
+  if (transfer.from_account_id === accountId && transfer.from_balance_after_cents != null) {
+    return { cents: transfer.from_balance_after_cents, currency: transfer.currency };
+  }
+  return null;
+}
+
 export function transferListAmount(
   transfer: FinanceTransfer,
   accountId: number | null,
@@ -136,6 +150,19 @@ export function FinanceTransferDetailsModal({
 
   if (transfer.note) {
     rows.push({ label: t('financeNote'), value: transfer.note });
+  }
+
+  if (transfer.from_balance_after_cents != null && fromAccount) {
+    rows.push({
+      label: t('financeBalanceAfterAccount', { account: fromAccount.name }),
+      value: formatSignedMoney(transfer.from_balance_after_cents, transfer.currency),
+    });
+  }
+  if (transfer.to_balance_after_cents != null && toAccount) {
+    rows.push({
+      label: t('financeBalanceAfterAccount', { account: toAccount.name }),
+      value: formatSignedMoney(transfer.to_balance_after_cents, transfer.to_currency),
+    });
   }
 
   return (

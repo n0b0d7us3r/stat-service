@@ -122,6 +122,22 @@ export async function deleteFinanceCategory(categoryId: number): Promise<void> {
   await apiFetch(`/finance/categories/${categoryId}`, { method: 'DELETE' });
 }
 
+export async function listFinanceCategories(): Promise<FinanceCategory[]> {
+  const { categories } = await apiFetch<{ categories: FinanceCategory[] }>('/finance/categories');
+  return categories;
+}
+
+export async function updateFinanceCategory(
+  categoryId: number,
+  input: { name: string; color: string; icon: string },
+): Promise<FinanceCategory> {
+  const { category } = await apiFetch<{ category: FinanceCategory }>(`/finance/categories/${categoryId}`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+  return category;
+}
+
 export async function createFinanceAccount(input: {
   name: string;
   color: string;
@@ -137,6 +153,17 @@ export async function createFinanceAccount(input: {
 export async function listFinanceAccounts(): Promise<FinanceAccount[]> {
   const { accounts } = await apiFetch<{ accounts: FinanceAccount[] }>('/finance/accounts');
   return accounts;
+}
+
+export async function updateFinanceAccount(
+  accountId: number,
+  input: { name: string; color: string; icon: string },
+): Promise<FinanceAccount> {
+  const { account } = await apiFetch<{ account: FinanceAccount }>(`/finance/accounts/${accountId}`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+  return account;
 }
 
 export async function archiveFinanceAccount(accountId: number): Promise<FinanceAccount> {

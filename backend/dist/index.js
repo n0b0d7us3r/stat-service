@@ -6,7 +6,7 @@ import { clearSessionCookie, requireAuth, setSessionCookie, signSessionToken } f
 import { syncUserAchievements, getUserAchievements } from './services/achievementsService.js';
 import { AuthError, changeUserEmail, changeUserPassword, loginUser, registerUser, seedInitialAdmin, verifyUserPassword, } from './services/authService.js';
 import { getDashboardMonthlyStats, getDashboardStats } from './services/dashboardService.js';
-import { createFinanceAccount, createFinanceCategory, createFinanceEntry, createFinanceTransfer, archiveFinanceAccount, deleteFinanceAccount, listFinanceAccounts, deleteFinanceTransfer, getFinanceBalances, updateFinanceTransfer, deleteFinanceCategory, deleteFinanceEntry, getFinanceOverview, normalizeFinanceDate, updateFinanceEntry, } from './services/financeService.js';
+import { createFinanceAccount, createFinanceCategory, createFinanceEntry, createFinanceTransfer, archiveFinanceAccount, deleteFinanceAccount, listFinanceAccounts, listFinanceCategories, deleteFinanceTransfer, getFinanceBalances, updateFinanceTransfer, deleteFinanceCategory, updateFinanceCategory, deleteFinanceEntry, getFinanceOverview, normalizeFinanceDate, updateFinanceEntry, updateFinanceAccount, } from './services/financeService.js';
 import { getAllMarkedDays, getMarkedDaysForMonth, getProjectStats, getTodayKey, syncMarkedDays, } from './services/marksService.js';
 import { getAllGoalDays, getGoalDaysForMonth, syncGoalDays, } from './services/goalsService.js';
 import { getNote, getNoteDatesForMonth, listUserNotes, saveNote } from './services/notesService.js';
@@ -492,6 +492,29 @@ app.post('/api/finance/categories', requireAuth, (req, res) => {
         throw error;
     }
 });
+app.put('/api/finance/categories/:categoryId', requireAuth, (req, res) => {
+    try {
+        const categoryId = Number(req.params.categoryId);
+        if (!Number.isInteger(categoryId) || categoryId <= 0) {
+            res.status(404).json({ message: 'Раздел не найден' });
+            return;
+        }
+        const { name, color, icon } = req.body;
+        const category = updateFinanceCategory(req.user.id, categoryId, { name, color, icon });
+        if (!category) {
+            res.status(404).json({ message: 'Раздел не найден' });
+            return;
+        }
+        res.json({ category });
+    }
+    catch (error) {
+        if (error instanceof DbError) {
+            res.status(400).json({ message: error.message });
+            return;
+        }
+        throw error;
+    }
+});
 app.delete('/api/finance/categories/:categoryId', requireAuth, (req, res) => {
     const categoryId = Number(req.params.categoryId);
     if (!Number.isInteger(categoryId) || categoryId <= 0 || !deleteFinanceCategory(req.user.id, categoryId)) {
@@ -499,6 +522,9 @@ app.delete('/api/finance/categories/:categoryId', requireAuth, (req, res) => {
         return;
     }
     res.status(204).end();
+});
+app.get('/api/finance/categories', requireAuth, (req, res) => {
+    res.json({ categories: listFinanceCategories(req.user.id) });
 });
 function parseTransferBody(body) {
     const { fromAccountId, toAccountId, amount, toAmount, currency, toCurrency, fee, date, note } = body;
@@ -608,6 +634,29 @@ app.post('/api/finance/accounts', requireAuth, (req, res) => {
 });
 app.get('/api/finance/accounts', requireAuth, (req, res) => {
     res.json({ accounts: listFinanceAccounts(req.user.id) });
+});
+app.put('/api/finance/accounts/:accountId', requireAuth, (req, res) => {
+    try {
+        const accountId = Number(req.params.accountId);
+        if (!Number.isInteger(accountId) || accountId <= 0) {
+            res.status(404).json({ message: 'Счёт не найден' });
+            return;
+        }
+        const { name, color, icon } = req.body;
+        const account = updateFinanceAccount(req.user.id, accountId, { name, color, icon });
+        if (!account) {
+            res.status(404).json({ message: 'Счёт не найден' });
+            return;
+        }
+        res.json({ account });
+    }
+    catch (error) {
+        if (error instanceof DbError) {
+            res.status(400).json({ message: error.message });
+            return;
+        }
+        throw error;
+    }
 });
 app.post('/api/finance/accounts/:accountId/archive', requireAuth, (req, res) => {
     const accountId = Number(req.params.accountId);

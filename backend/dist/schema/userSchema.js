@@ -277,6 +277,17 @@ function migrateToV21(db) {
         db.exec('ALTER TABLE finance_accounts ADD COLUMN archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1))');
     }
 }
+function migrateToV22(db) {
+    if (!columnExists(db, 'finance_entries', 'balance_after_cents')) {
+        db.exec('ALTER TABLE finance_entries ADD COLUMN balance_after_cents INTEGER');
+    }
+    if (!columnExists(db, 'finance_transfers', 'from_balance_after_cents')) {
+        db.exec('ALTER TABLE finance_transfers ADD COLUMN from_balance_after_cents INTEGER');
+    }
+    if (!columnExists(db, 'finance_transfers', 'to_balance_after_cents')) {
+        db.exec('ALTER TABLE finance_transfers ADD COLUMN to_balance_after_cents INTEGER');
+    }
+}
 function migrateToV18(db) {
     if (!columnExists(db, 'finance_entries', 'rate_mode')) {
         db.exec("ALTER TABLE finance_entries ADD COLUMN rate_mode TEXT NOT NULL DEFAULT 'fixed'");
@@ -387,6 +398,11 @@ export function applyUserDataSchema(db) {
     if (version < 21) {
         migrateToV21(db);
         version = 21;
+        setSchemaVersion(db, version);
+    }
+    if (version < 22) {
+        migrateToV22(db);
+        version = 22;
         setSchemaVersion(db, version);
     }
 }

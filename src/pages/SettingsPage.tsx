@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { CircleHelp, Trash2 } from 'lucide-react';
+import { CircleHelp, Pencil, Trash2 } from 'lucide-react';
 import { Checkbox } from '../components/Checkbox';
 import { Layout } from '../components/Layout';
 import { PageTitle } from '../components/PageTitle';
@@ -16,14 +16,19 @@ import {
   deleteFinanceAccount,
   getTodayRates,
   listFinanceAccounts,
+  listFinanceCategories,
   refreshTodayRates,
   setRateOverride,
 } from '../api/finance';
+import {
+  FinanceCollectionEditModal,
+  type FinanceCollectionEditMode,
+} from '../components/FinanceCollectionEditModal';
 import { FinanceIconBadge } from '../components/FinanceIconBadge';
 import { APP_NAME } from '../config/app';
 import { useAuth } from '../context/AuthContext';
 import { dateLocaleTag, locale, setLocale, t, type Locale } from '../i18n';
-import type { FinanceAccount, Folder, TodayRates, UserSettings } from '../types';
+import type { FinanceAccount, FinanceCategory, Folder, TodayRates, UserSettings } from '../types';
 import { notifyTaskBoardChanged } from '../utils/taskBoardEvents';
 import {
   FINANCE_CURRENCIES,
@@ -375,6 +380,170 @@ function FinanceSettings() {
           <MarketRatesPanel todayRates={todayRates} onChange={setTodayRates} />
           <CustomRatesPanel key={todayRates.base} todayRates={todayRates} onChange={setTodayRates} />
         </>
+      )}
+    </>
+  );
+}
+
+function FinanceAccountsEditSettings() {
+  const [accounts, setAccounts] = useState<FinanceAccount[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [editing, setEditing] = useState<FinanceAccount | null>(null);
+
+  const loadAccounts = () => {
+    setLoading(true);
+    void listFinanceAccounts()
+      .then((list) => {
+        setAccounts(
+          list
+            .filter((account) => !account.archived)
+            .sort((a, b) => a.name.localeCompare(b.name, dateLocaleTag)),
+        );
+        setError('');
+      })
+      .catch((err) => setError(errorText(err, t('settingsLoadFailed'))))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadAccounts();
+  }, []);
+
+  return (
+  <>
+      <section className="settings-panel">
+        <SettingsPanelTitle hint={<p>{t('settingsFinanceAccountsEditHint')}</p>}>
+          {t('settingsFinanceAccountsEdit')}
+        </SettingsPanelTitle>
+        {error && <p className="tasks-error">{error}</p>}
+        {loading ? (
+          <p className="settings-status">{t('settingsLoading')}</p>
+        ) : accounts.length === 0 ? (
+          <p className="settings-status">{t('settingsFinanceAccountsEditEmpty')}</p>
+        ) : (
+          <ul className="finance-category-list">
+            {accounts.map((account) => (
+              <li key={account.id} className="finance-category-row">
+                <FinanceIconBadge icon={account.icon} color={account.color} size="sm" />
+                <span className="finance-category-row-name">{account.name}</span>
+                <button
+                  type="button"
+                  className="finance-entry-delete"
+                  aria-label={t('editTaskAria', { title: account.name })}
+                  onClick={() => setEditing(account)}
+                >
+                  <Pencil size={16} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {editing && (
+        <FinanceCollectionEditModal
+          mode="account"
+          item={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(saved) => {
+            setAccounts((current) =>
+              current
+                .map((item) => (item.id === saved.id ? (saved as FinanceAccount) : item))
+                .sort((a, b) => a.name.localeCompare(b.name, dateLocaleTag)),
+            );
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function FinanceCategoriesEditSettings() {
+  const [categories, setCategories] = useState<FinanceCategory[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [editing, setEditing] = useState<FinanceCategory | null>(null);
+
+  const loadCategories = () => {
+    setLoading(true);
+    void listFinanceCategories()
+      .then((list) => {
+        setCategories([...list].sort((a, b) => a.name.localeCompare(b.name, dateLocaleTag)));
+        setError('');
+      })
+      .catch((err) => setError(errorText(err, t('settingsLoadFailed'))))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadCategories();
+  }, []);
+
+  const expenses = categories.filter((category) => category.kind === 'expense');
+  const incomes = categories.filter((category) => category.kind === 'income');
+
+  const renderList = (items: FinanceCategory[]) => (
+    <ul className="finance-category-list settings-finance-category-kind-list">
+      {items.map((category) => (
+        <li key={category.id} className="finance-category-row">
+          <FinanceIconBadge icon={category.icon} color={category.color} size="sm" />
+          <span className="finance-category-row-name">{category.name}</span>
+          <button
+            type="button"
+            className="finance-entry-delete"
+            aria-label={t('editTaskAria', { title: category.name })}
+            onClick={() => setEditing(category)}
+          >
+            <Pencil size={16} />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+
+  return (
+    <>
+      <section className="settings-panel">
+        <SettingsPanelTitle hint={<p>{t('settingsFinanceCategoriesEditHint')}</p>}>
+          {t('settingsFinanceCategoriesEdit')}
+        </SettingsPanelTitle>
+        {error && <p className="tasks-error">{error}</p>}
+        {loading ? (
+          <p className="settings-status">{t('settingsLoading')}</p>
+        ) : categories.length === 0 ? (
+          <p className="settings-status">{t('settingsFinanceCategoriesEditEmpty')}</p>
+        ) : (
+          <div className="settings-finance-categories-groups">
+            {expenses.length > 0 && (
+              <div>
+                <h3 className="tag-manage-section-title">{t('financeCategories')}</h3>
+                {renderList(expenses)}
+              </div>
+            )}
+            {incomes.length > 0 && (
+              <div>
+                <h3 className="tag-manage-section-title">{t('financeSources')}</h3>
+                {renderList(incomes)}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {editing && (
+        <FinanceCollectionEditModal
+          mode={editing.kind as FinanceCollectionEditMode}
+          item={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(saved) => {
+            setCategories((current) =>
+              current
+                .map((item) => (item.id === saved.id ? (saved as FinanceCategory) : item))
+                .sort((a, b) => a.name.localeCompare(b.name, dateLocaleTag)),
+            );
+          }}
+        />
       )}
     </>
   );
@@ -782,6 +951,8 @@ export function SettingsPage() {
           <LanguageSettings />
           <TaskFoldersSettings />
           <FinanceSettings />
+          <FinanceAccountsEditSettings />
+          <FinanceCategoriesEditSettings />
           <ArchivedFinanceAccountsSettings />
           <section className="settings-panel">
             <SettingsPanelTitle>{t('settingsChangeEmail')}</SettingsPanelTitle>

@@ -5,7 +5,7 @@ import { FinanceIconBadge } from './FinanceIconBadge';
 import { dateLocaleTag, t } from '../i18n';
 import type { FinanceAccount, FinanceEntry, TodayRates } from '../types';
 import { parseLocalDate } from '../utils/date';
-import { formatMoney, formatRateQuote, toBaseCents } from '../utils/finance';
+import { formatMoney, formatRateQuote, formatSignedMoney, toBaseCents } from '../utils/finance';
 
 interface FinanceEntryDetailsModalProps {
   entry: FinanceEntry;
@@ -90,6 +90,13 @@ export function FinanceEntryDetailsModal({
 
   if (entry.note) {
     rows.push({ label: t('financeNote'), value: entry.note });
+  }
+
+  if (entry.balance_after_cents != null && account) {
+    rows.push({
+      label: t('financeBalanceAfter'),
+      value: formatSignedMoney(entry.balance_after_cents, entry.currency),
+    });
   }
 
   if (confirming) {

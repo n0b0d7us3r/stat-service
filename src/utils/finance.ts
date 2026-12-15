@@ -38,6 +38,11 @@ export function formatMoney(cents: number, currency: string): string {
   return `${amountFormatter.format(cents / 100)} ${currency}`;
 }
 
+export function formatSignedMoney(cents: number, currency: string): string {
+  const sign = cents < 0 ? '−' : '';
+  return `${sign}${formatMoney(Math.abs(cents), currency)}`;
+}
+
 const rateFormatter = new Intl.NumberFormat(dateLocaleTag, {
   minimumFractionDigits: 0,
   maximumFractionDigits: 6,

@@ -22,14 +22,17 @@ import {
   archiveFinanceAccount,
   deleteFinanceAccount,
   listFinanceAccounts,
+  listFinanceCategories,
   deleteFinanceTransfer,
   getFinanceBalances,
   updateFinanceTransfer,
   deleteFinanceCategory,
+  updateFinanceCategory,
   deleteFinanceEntry,
   getFinanceOverview,
   normalizeFinanceDate,
   updateFinanceEntry,
+  updateFinanceAccount,
 } from './services/financeService.js';
 import {
   getAllMarkedDays,
@@ -638,6 +641,29 @@ app.post('/api/finance/categories', requireAuth, (req: AuthRequest, res) => {
   }
 });
 
+app.put('/api/finance/categories/:categoryId', requireAuth, (req: AuthRequest, res) => {
+  try {
+    const categoryId = Number(req.params.categoryId);
+    if (!Number.isInteger(categoryId) || categoryId <= 0) {
+      res.status(404).json({ message: 'Раздел не найден' });
+      return;
+    }
+    const { name, color, icon } = req.body as Record<string, unknown>;
+    const category = updateFinanceCategory(req.user!.id, categoryId, { name, color, icon });
+    if (!category) {
+      res.status(404).json({ message: 'Раздел не найден' });
+      return;
+    }
+    res.json({ category });
+  } catch (error) {
+    if (error instanceof DbError) {
+      res.status(400).json({ message: error.message });
+      return;
+    }
+    throw error;
+  }
+});
+
 app.delete('/api/finance/categories/:categoryId', requireAuth, (req: AuthRequest, res) => {
   const categoryId = Number(req.params.categoryId);
   if (!Number.isInteger(categoryId) || categoryId <= 0 || !deleteFinanceCategory(req.user!.id, categoryId)) {
@@ -646,6 +672,10 @@ app.delete('/api/finance/categories/:categoryId', requireAuth, (req: AuthRequest
   }
 
   res.status(204).end();
+});
+
+app.get('/api/finance/categories', requireAuth, (req: AuthRequest, res) => {
+  res.json({ categories: listFinanceCategories(req.user!.id) });
 });
 
 function parseTransferBody(body: unknown) {
@@ -762,6 +792,29 @@ app.post('/api/finance/accounts', requireAuth, (req: AuthRequest, res) => {
 
 app.get('/api/finance/accounts', requireAuth, (req: AuthRequest, res) => {
   res.json({ accounts: listFinanceAccounts(req.user!.id) });
+});
+
+app.put('/api/finance/accounts/:accountId', requireAuth, (req: AuthRequest, res) => {
+  try {
+    const accountId = Number(req.params.accountId);
+    if (!Number.isInteger(accountId) || accountId <= 0) {
+      res.status(404).json({ message: 'Счёт не найден' });
+      return;
+    }
+    const { name, color, icon } = req.body as Record<string, unknown>;
+    const account = updateFinanceAccount(req.user!.id, accountId, { name, color, icon });
+    if (!account) {
+      res.status(404).json({ message: 'Счёт не найден' });
+      return;
+    }
+    res.json({ account });
+  } catch (error) {
+    if (error instanceof DbError) {
+      res.status(400).json({ message: error.message });
+      return;
+    }
+    throw error;
+  }
 });
 
 app.post('/api/finance/accounts/:accountId/archive', requireAuth, (req: AuthRequest, res) => {

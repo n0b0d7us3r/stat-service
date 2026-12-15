@@ -2,6 +2,7 @@ import { getUserDb } from '../db/userDb.js';
 import { queryAll, queryOne, runStatement } from '../query.js';
 import { getTodayRates } from './exchangeRatesService.js';
 import { DbError } from './projectsService.js';
+import { recomputeFinanceBalanceAfter } from './financeBalanceAfterService.js';
 import { FINANCE_CURRENCIES, getUserSettings } from './settingsService.js';
 import { normalizeColor } from './tasksService.js';
 function readFinanceAccount(row) {
@@ -41,8 +42,12 @@ function listFinanceAccountsFromDb(db) {
 export function listFinanceAccounts(userId) {
     return listFinanceAccountsFromDb(getUserDb(userId));
 }
-const ENTRY_COLUMNS = 'id, kind, amount_cents, currency, category_id, account_id, rate, rate_currency, rate_mode, date, note, created_at';
-const TRANSFER_COLUMNS = 'id, from_account_id, to_account_id, amount_cents, currency, to_amount_cents, to_currency, rate, fee_cents, date, note, created_at';
+export function listFinanceCategories(userId) {
+    const db = getUserDb(userId);
+    return queryAll(db, `SELECT ${CATEGORY_COLUMNS} FROM finance_categories ORDER BY kind ASC, name COLLATE NOCASE ASC`);
+}
+const ENTRY_COLUMNS = 'id, kind, amount_cents, currency, category_id, account_id, rate, rate_currency, rate_mode, date, note, created_at, balance_after_cents';
+const TRANSFER_COLUMNS = 'id, from_account_id, to_account_id, amount_cents, currency, to_amount_cents, to_currency, rate, fee_cents, date, note, created_at, from_balance_after_cents, to_balance_after_cents';
 function normalizeKind(value) {
     if (value !== 'income' && value !== 'expense') {
         throw new DbError('Некорректный тип операции');
@@ -162,6 +167,32 @@ export function createFinanceAccount(userId, input) {
     }
     return readFinanceAccount(account);
 }
+export function updateFinanceAccount(userId, accountId, input) {
+    const db = getUserDb(userId);
+    const existing = queryOne(db, `SELECT ${ACCOUNT_COLUMNS} FROM finance_accounts WHERE id = ?`, [accountId]);
+    if (!existing) {
+        return null;
+    }
+    const name = typeof input.name === 'string' ? input.name.trim() : '';
+    if (!name) {
+        throw new DbError('Укажите название счёта');
+    }
+    if (name.length > MAX_CATEGORY_NAME_LENGTH) {
+        throw new DbError('Название счёта слишком длинное');
+    }
+    const color = normalizeColor(typeof input.color === 'string' ? input.color : '', 'Выберите цвет раздела');
+    const icon = normalizeIcon(input.icon);
+    if (icon !== 'card' && icon !== 'cash' && icon !== 'piggy') {
+        throw new DbError('Выберите иконку');
+    }
+    const others = queryAll(db, 'SELECT id, name FROM finance_accounts WHERE archived = 0 AND id != ?', [accountId]);
+    if (others.some((account) => account.name.localeCompare(name, 'ru', { sensitivity: 'accent' }) === 0)) {
+        throw new DbError('Такой счёт уже есть');
+    }
+    runStatement(db, 'UPDATE finance_accounts SET name = ?, color = ?, icon = ? WHERE id = ?', [name, color, icon, accountId]);
+    const account = queryOne(db, `SELECT ${ACCOUNT_COLUMNS} FROM finance_accounts WHERE id = ?`, [accountId]);
+    return account ? readFinanceAccount(account) : null;
+}
 export function archiveFinanceAccount(userId, accountId) {
     const db = getUserDb(userId);
     const existing = queryOne(db, `SELECT ${ACCOUNT_COLUMNS} FROM finance_accounts WHERE id = ?`, [accountId]);
@@ -183,6 +214,7 @@ export function deleteFinanceAccount(userId, accountId) {
         runStatement(db, 'UPDATE finance_transfers SET to_account_id = NULL WHERE to_account_id = ?', [accountId]);
         runStatement(db, 'DELETE FROM finance_accounts WHERE id = ?', [accountId]);
     })();
+    recomputeFinanceBalanceAfter(db);
     return true;
 }
 export function createFinanceCategory(userId, input) {
@@ -201,6 +233,22 @@ export function createFinanceCategory(userId, input) {
         throw new DbError('Не удалось создать раздел');
     }
     return category;
+}
+export function updateFinanceCategory(userId, categoryId, input) {
+    const db = getUserDb(userId);
+    const existing = queryOne(db, `SELECT ${CATEGORY_COLUMNS} FROM finance_categories WHERE id = ?`, [categoryId]);
+    if (!existing) {
+        return null;
+    }
+    const name = normalizeCategoryName(typeof input.name === 'string' ? input.name : '');
+    const color = normalizeColor(typeof input.color === 'string' ? input.color : '', 'Выберите цвет раздела');
+    const icon = normalizeIcon(input.icon);
+    const others = queryAll(db, 'SELECT id, name FROM finance_categories WHERE kind = ? AND id != ?', [existing.kind, categoryId]);
+    if (others.some((category) => category.name.localeCompare(name, 'ru', { sensitivity: 'accent' }) === 0)) {
+        throw new DbError('Такой раздел уже есть');
+    }
+    runStatement(db, 'UPDATE finance_categories SET name = ?, color = ?, icon = ? WHERE id = ?', [name, color, icon, categoryId]);
+    return queryOne(db, `SELECT ${CATEGORY_COLUMNS} FROM finance_categories WHERE id = ?`, [categoryId]);
 }
 export function deleteFinanceCategory(userId, categoryId) {
     const db = getUserDb(userId);
@@ -261,7 +309,9 @@ export function createFinanceEntry(userId, input) {
     const result = db.prepare(`INSERT INTO finance_entries
        (kind, amount_cents, currency, category_id, account_id, rate, rate_currency, rate_mode, date, note)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(kind, v.amountCents, v.currency, v.categoryId, v.accountId, v.rate, v.rateCurrency, v.rateMode, v.date, v.note);
-    const entry = readEntry(db, Number(result.lastInsertRowid));
+    const entryId = Number(result.lastInsertRowid);
+    recomputeFinanceBalanceAfter(db);
+    const entry = readEntry(db, entryId);
     if (!entry) {
         throw new DbError('Не удалось сохранить операцию');
     }
@@ -278,6 +328,7 @@ export function updateFinanceEntry(userId, entryId, input) {
      SET amount_cents = ?, currency = ?, category_id = ?, account_id = ?,
          rate = ?, rate_currency = ?, rate_mode = ?, date = ?, note = ?
      WHERE id = ?`).run(v.amountCents, v.currency, v.categoryId, v.accountId, v.rate, v.rateCurrency, v.rateMode, v.date, v.note, entryId);
+    recomputeFinanceBalanceAfter(db);
     const entry = readEntry(db, entryId);
     if (!entry) {
         throw new DbError('Не удалось сохранить операцию');
@@ -287,7 +338,11 @@ export function updateFinanceEntry(userId, entryId, input) {
 export function deleteFinanceEntry(userId, entryId) {
     const db = getUserDb(userId);
     const result = db.prepare('DELETE FROM finance_entries WHERE id = ?').run(entryId);
-    return result.changes > 0;
+    if (result.changes > 0) {
+        recomputeFinanceBalanceAfter(db);
+        return true;
+    }
+    return false;
 }
 function requireAccount(db, raw) {
     const accountId = Number(raw);
@@ -361,7 +416,9 @@ export function createFinanceTransfer(userId, input) {
     const result = db.prepare(`INSERT INTO finance_transfers
        (from_account_id, to_account_id, amount_cents, currency, to_amount_cents, to_currency, rate, fee_cents, date, note)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(v.fromAccountId, v.toAccountId, v.amountCents, v.currency, v.toAmountCents, v.toCurrency, v.rate, v.feeCents, v.date, v.note);
-    const transfer = readTransfer(db, Number(result.lastInsertRowid));
+    const newId = Number(result.lastInsertRowid);
+    recomputeFinanceBalanceAfter(db);
+    const transfer = readTransfer(db, newId);
     if (!transfer) {
         throw new DbError('Не удалось сохранить перевод');
     }
@@ -377,6 +434,7 @@ export function updateFinanceTransfer(userId, transferId, input) {
      SET from_account_id = ?, to_account_id = ?, amount_cents = ?, currency = ?,
          to_amount_cents = ?, to_currency = ?, rate = ?, fee_cents = ?, date = ?, note = ?
      WHERE id = ?`).run(v.fromAccountId, v.toAccountId, v.amountCents, v.currency, v.toAmountCents, v.toCurrency, v.rate, v.feeCents, v.date, v.note, transferId);
+    recomputeFinanceBalanceAfter(db);
     const transfer = readTransfer(db, transferId);
     if (!transfer) {
         throw new DbError('Не удалось сохранить перевод');
@@ -384,6 +442,11 @@ export function updateFinanceTransfer(userId, transferId, input) {
     return transfer;
 }
 export function deleteFinanceTransfer(userId, transferId) {
-    const result = getUserDb(userId).prepare('DELETE FROM finance_transfers WHERE id = ?').run(transferId);
-    return result.changes > 0;
+    const db = getUserDb(userId);
+    const result = db.prepare('DELETE FROM finance_transfers WHERE id = ?').run(transferId);
+    if (result.changes > 0) {
+        recomputeFinanceBalanceAfter(db);
+        return true;
+    }
+    return false;
 }

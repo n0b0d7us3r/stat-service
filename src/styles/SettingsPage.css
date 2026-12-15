@@ -22,6 +22,22 @@
   }
 }
 
+.settings-finance-categories-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.settings-finance-categories-groups .tag-manage-section-title {
+  margin: 0 0 0.35rem;
+}
+
+.settings-finance-category-kind-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .settings-panel {
   position: relative;
   box-sizing: border-box;
