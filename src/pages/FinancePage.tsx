@@ -16,7 +16,6 @@ import { FinanceBalanceAccounts, FinanceBalanceTotal, accountBalances } from '..
 import {
   FinanceTransferDetailsModal,
   TRANSFER_COLOR,
-  transferBalanceAfterForAccount,
   transferListAmount,
 } from '../components/FinanceTransferDetailsModal';
 import { FilterSection, type FilterSectionHandle } from '../components/FilterSection';
@@ -43,12 +42,11 @@ import type {
   FinanceTransfer,
   TodayRates,
 } from '../types';
-import { formatLocalDate, parseLocalDate } from '../utils/date';
+import { formatLocalDate } from '../utils/date';
 import {
   DEFAULT_CURRENCY,
   FINANCE_CURRENCIES,
   formatMoney,
-  formatSignedMoney,
   formatPeriod,
   formatPeriodCompact,
   monthPeriod,
@@ -74,10 +72,6 @@ function sumCents(entries: FinanceEntry[]): number {
 type ListItem =
   | { type: 'entry'; item: FinanceEntry }
   | { type: 'transfer'; item: FinanceTransfer };
-
-function formatEntryDate(date: string): string {
-  return parseLocalDate(date).toLocaleDateString(dateLocaleTag, { day: 'numeric', month: 'short', year: 'numeric' });
-}
 
 function sortByName<T extends { name: string }>(items: T[]): T[] {
   return [...items].sort((a, b) => a.name.localeCompare(b.name, dateLocaleTag));
@@ -657,21 +651,9 @@ export function FinancePage() {
                   {paginatedListItems.map((listItem) => {
                     if (listItem.type === 'transfer') {
                       const transfer = listItem.item;
-                      const from = transfer.from_account_id != null ? accountById.get(transfer.from_account_id) : undefined;
-                      const to = transfer.to_account_id != null ? accountById.get(transfer.to_account_id) : undefined;
                       const accountId = accountFilterValue === 'all' ? null : Number(accountFilterValue);
                       const transferAmount = transferListAmount(transfer, accountId);
-                      const balanceAfter = transferBalanceAfterForAccount(transfer, accountId);
-                      const meta = [
-                        formatEntryDate(transfer.date),
-                        `${from?.name ?? t('financeNoAccount')} → ${to?.name ?? t('financeNoAccount')}`,
-                        balanceAfter
-                          ? t('financeBalanceAfterShort', {
-                            amount: formatSignedMoney(balanceAfter.cents, balanceAfter.currency),
-                          })
-                          : null,
-                        transfer.note,
-                      ].filter(Boolean).join(' · ');
+                      const meta = transfer.note?.trim() ?? '';
                       return (
                         <li key={`transfer-${transfer.id}`}>
                           <button
@@ -682,7 +664,7 @@ export function FinancePage() {
                             <FinanceIconBadge icon={TRANSFER_ICON} color={TRANSFER_COLOR} />
                             <span className="finance-entry-body">
                               <span className="finance-entry-title">{t('financeTransferOne')}</span>
-                              <span className="finance-entry-meta">{meta}</span>
+                              {meta ? <span className="finance-entry-meta">{meta}</span> : null}
                             </span>
                             <span
                               className={`finance-entry-amount ${
@@ -702,18 +684,8 @@ export function FinancePage() {
 
                     const entry = listItem.item;
                     const category = categoryOf(entry);
-                    const account = entry.account_id != null ? accountById.get(entry.account_id) : undefined;
                     const amount = formatMoney(entry.amount_cents, entry.currency);
-                    const meta = [
-                      formatEntryDate(entry.date),
-                      account?.name,
-                      entry.balance_after_cents != null
-                        ? t('financeBalanceAfterShort', {
-                          amount: formatSignedMoney(entry.balance_after_cents, entry.currency),
-                        })
-                        : null,
-                      entry.note,
-                    ].filter(Boolean).join(' · ');
+                    const meta = entry.note?.trim() ?? '';
                     return (
                       <li key={`entry-${entry.id}`}>
                         <button
@@ -724,7 +696,7 @@ export function FinancePage() {
                           <FinanceIconBadge icon={category.icon} color={category.color} />
                           <span className="finance-entry-body">
                             <span className="finance-entry-title">{category.label}</span>
-                            <span className="finance-entry-meta">{meta}</span>
+                            {meta ? <span className="finance-entry-meta">{meta}</span> : null}
                           </span>
                           <span
                             className={`finance-entry-amount ${
