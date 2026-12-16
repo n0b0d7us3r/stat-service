@@ -7,7 +7,8 @@
     "dev": "DATA_DIR=./data tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "backfill:finance-balance-after": "tsx scripts/backfill-finance-balance-after.ts"
+    "backfill:finance-balance-after": "tsx scripts/backfill-finance-balance-after.ts",
+    "backfill:finance-balance-after:prod": "node scripts/backfill-finance-balance-after.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^11.10.0",

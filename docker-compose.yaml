@@ -5,8 +5,8 @@ services:
 
   stat-api:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: ./
+      dockerfile: image/backend.dockerfile
     image: stat-api
     container_name: stat-api
     volumes:

@@ -4,11 +4,12 @@ RUN apk add --no-cache python3 make g++ tzdata
 
 WORKDIR /app
 
-COPY package.json package-lock.json* ./
+COPY backend/package.json backend/package-lock.json* ./
 RUN npm install
 
-COPY tsconfig.json ./
-COPY src ./src
+COPY backend/tsconfig.json ./
+COPY backend/src ./src
+COPY backend/scripts ./scripts
 RUN npm run build
 
 ENV DATA_DIR=/data
