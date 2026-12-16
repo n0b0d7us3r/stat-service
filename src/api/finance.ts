@@ -173,6 +173,13 @@ export async function archiveFinanceAccount(accountId: number): Promise<FinanceA
   return account;
 }
 
+export async function restoreFinanceAccount(accountId: number): Promise<FinanceAccount> {
+  const { account } = await apiFetch<{ account: FinanceAccount }>(`/finance/accounts/${accountId}/restore`, {
+    method: 'POST',
+  });
+  return account;
+}
+
 export async function deleteFinanceAccount(accountId: number): Promise<void> {
   await apiFetch(`/finance/accounts/${accountId}`, { method: 'DELETE' });
 }

@@ -22,6 +22,34 @@
   }
 }
 
+.settings-archived-account-row .settings-archived-account-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.settings-archived-account-restore {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+@media (min-width: 769px) {
+  .settings-archived-account-restore:hover {
+    color: var(--foreground);
+    background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  }
+}
+
 .settings-finance-categories-groups {
   display: flex;
   flex-direction: column;

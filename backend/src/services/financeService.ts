@@ -355,6 +355,23 @@ export function archiveFinanceAccount(userId: number, accountId: number): Financ
   return readFinanceAccount({ ...existing, archived: 1 });
 }
 
+export function restoreFinanceAccount(userId: number, accountId: number): FinanceAccount | null {
+  const db = getUserDb(userId);
+  const existing = queryOne<FinanceAccountRow>(db, `SELECT ${ACCOUNT_COLUMNS} FROM finance_accounts WHERE id = ?`, [accountId]);
+  if (!existing || existing.archived !== 1) {
+    return null;
+  }
+
+  const active = queryAll<{ name: string }>(db, 'SELECT name FROM finance_accounts WHERE archived = 0');
+  if (active.some((account) => account.name.localeCompare(existing.name, 'ru', { sensitivity: 'accent' }) === 0)) {
+    throw new DbError('Активный счёт с таким названием уже есть');
+  }
+
+  runStatement(db, 'UPDATE finance_accounts SET archived = 0 WHERE id = ?', [accountId]);
+  recomputeFinanceBalanceAfter(db);
+  return readFinanceAccount({ ...existing, archived: 0 });
+}
+
 export function deleteFinanceAccount(userId: number, accountId: number): boolean {
   const db = getUserDb(userId);
   const existing = queryOne<{ id: number; archived: number }>(

@@ -20,6 +20,7 @@ import {
   createFinanceEntry,
   createFinanceTransfer,
   archiveFinanceAccount,
+  restoreFinanceAccount,
   deleteFinanceAccount,
   listFinanceAccounts,
   listFinanceCategories,
@@ -829,6 +830,28 @@ app.post('/api/finance/accounts/:accountId/archive', requireAuth, (req: AuthRequ
     return;
   }
   res.json({ account });
+});
+
+app.post('/api/finance/accounts/:accountId/restore', requireAuth, (req: AuthRequest, res) => {
+  try {
+    const accountId = Number(req.params.accountId);
+    if (!Number.isInteger(accountId) || accountId <= 0) {
+      res.status(400).json({ message: 'Некорректный счёт' });
+      return;
+    }
+    const account = restoreFinanceAccount(req.user!.id, accountId);
+    if (!account) {
+      res.status(404).json({ message: 'Счёт не найден' });
+      return;
+    }
+    res.json({ account });
+  } catch (error) {
+    if (error instanceof DbError) {
+      res.status(400).json({ message: error.message });
+      return;
+    }
+    throw error;
+  }
 });
 
 app.delete('/api/finance/accounts/:accountId', requireAuth, (req: AuthRequest, res) => {

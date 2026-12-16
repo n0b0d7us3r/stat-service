@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { CircleHelp, Pencil, Trash2 } from 'lucide-react';
+import { ArchiveRestore, CircleHelp, Pencil, Trash2 } from 'lucide-react';
 import { Checkbox } from '../components/Checkbox';
 import { Layout } from '../components/Layout';
 import { PageTitle } from '../components/PageTitle';
@@ -16,6 +16,7 @@ import {
   deleteFinanceAccount,
   getTodayRates,
   listFinanceAccounts,
+  restoreFinanceAccount,
   listFinanceCategories,
   refreshTodayRates,
   setRateOverride,
@@ -24,6 +25,10 @@ import {
   FinanceCollectionEditModal,
   type FinanceCollectionEditMode,
 } from '../components/FinanceCollectionEditModal';
+import {
+  ArchivedFinanceAccountConfirmModal,
+  type ArchivedFinanceAccountAction,
+} from '../components/ArchivedFinanceAccountConfirmModal';
 import { FinanceIconBadge } from '../components/FinanceIconBadge';
 import { APP_NAME } from '../config/app';
 import { useAuth } from '../context/AuthContext';
@@ -552,8 +557,8 @@ function FinanceCategoriesEditSettings() {
 function ArchivedFinanceAccountsSettings() {
   const [accounts, setAccounts] = useState<FinanceAccount[]>([]);
   const [loading, setLoading] = useState(true);
-  const [pendingId, setPendingId] = useState<number | null>(null);
-  const [confirmId, setConfirmId] = useState<number | null>(null);
+  const [pending, setPending] = useState(false);
+  const [confirm, setConfirm] = useState<{ account: FinanceAccount; action: ArchivedFinanceAccountAction } | null>(null);
   const [error, setError] = useState('');
 
   const loadAccounts = () => {
@@ -571,60 +576,81 @@ function ArchivedFinanceAccountsSettings() {
     loadAccounts();
   }, []);
 
-  const handleDelete = async (accountId: number) => {
-    setPendingId(accountId);
+  const handleConfirm = async () => {
+    if (!confirm || pending) return;
+    setPending(true);
     setError('');
     try {
-      await deleteFinanceAccount(accountId);
-      setConfirmId(null);
+      if (confirm.action === 'restore') {
+        await restoreFinanceAccount(confirm.account.id);
+      } else {
+        await deleteFinanceAccount(confirm.account.id);
+      }
+      setConfirm(null);
       loadAccounts();
     } catch (err) {
-      setError(errorText(err, t('financeDeleteAccountFailed')));
+      setError(
+        errorText(
+          err,
+          confirm.action === 'restore' ? t('financeRestoreAccountFailed') : t('financeDeleteAccountFailed'),
+        ),
+      );
     } finally {
-      setPendingId(null);
+      setPending(false);
     }
   };
 
   return (
-    <section className="settings-panel">
-      <SettingsPanelTitle hint={<p>{t('settingsArchivedFinanceAccountsHint')}</p>}>
-        {t('settingsArchivedFinanceAccounts')}
-      </SettingsPanelTitle>
-      {error && <p className="tasks-error">{error}</p>}
-      {loading ? (
-        <p className="settings-status">{t('settingsLoading')}</p>
-      ) : accounts.length === 0 ? (
-        <p className="settings-status">{t('settingsArchivedFinanceAccountsEmpty')}</p>
-      ) : (
-        <ul className="finance-category-list settings-archived-accounts-list">
-          {accounts.map((account) => (
-            <li key={account.id} className="finance-category-row">
-              <FinanceIconBadge icon={account.icon} color={account.color} size="sm" />
-              <span className="finance-category-row-name">{account.name}</span>
-              {confirmId === account.id ? (
-                <button
-                  type="button"
-                  className="finance-category-confirm"
-                  disabled={pendingId === account.id}
-                  onClick={() => void handleDelete(account.id)}
-                >
-                  {pendingId === account.id ? t('deleting') : t('delete')}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="finance-entry-delete"
-                  aria-label={`${t('delete')} ${account.name}`}
-                  onClick={() => setConfirmId(account.id)}
-                >
-                  <Trash2 size={16} />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
+    <>
+      <section className="settings-panel">
+        <SettingsPanelTitle hint={<p>{t('settingsArchivedFinanceAccountsHint')}</p>}>
+          {t('settingsArchivedFinanceAccounts')}
+        </SettingsPanelTitle>
+        {error && <p className="tasks-error">{error}</p>}
+        {loading ? (
+          <p className="settings-status">{t('settingsLoading')}</p>
+        ) : accounts.length === 0 ? (
+          <p className="settings-status">{t('settingsArchivedFinanceAccountsEmpty')}</p>
+        ) : (
+          <ul className="finance-category-list settings-archived-accounts-list">
+            {accounts.map((account) => (
+              <li key={account.id} className="finance-category-row settings-archived-account-row">
+                <FinanceIconBadge icon={account.icon} color={account.color} size="sm" />
+                <span className="finance-category-row-name">{account.name}</span>
+                <div className="settings-archived-account-actions">
+                  <button
+                    type="button"
+                    className="settings-archived-account-restore"
+                    aria-label={t('restoreTask', { title: account.name })}
+                    onClick={() => setConfirm({ account, action: 'restore' })}
+                  >
+                    <ArchiveRestore size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="finance-entry-delete"
+                    aria-label={`${t('delete')} ${account.name}`}
+                    onClick={() => setConfirm({ account, action: 'delete' })}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {confirm && (
+        <ArchivedFinanceAccountConfirmModal
+          account={confirm.account}
+          action={confirm.action}
+          pending={pending}
+          onClose={() => setConfirm(null)}
+          onConfirm={() => void handleConfirm()}
+        />
       )}
-    </section>
+    </>
   );
 }
 

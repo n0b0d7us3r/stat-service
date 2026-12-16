@@ -6,7 +6,7 @@ import { clearSessionCookie, requireAuth, setSessionCookie, signSessionToken } f
 import { syncUserAchievements, getUserAchievements } from './services/achievementsService.js';
 import { AuthError, changeUserEmail, changeUserPassword, loginUser, registerUser, seedInitialAdmin, verifyUserPassword, } from './services/authService.js';
 import { getDashboardMonthlyStats, getDashboardStats } from './services/dashboardService.js';
-import { createFinanceAccount, createFinanceCategory, createFinanceEntry, createFinanceTransfer, archiveFinanceAccount, deleteFinanceAccount, listFinanceAccounts, listFinanceCategories, deleteFinanceTransfer, getFinanceBalances, updateFinanceTransfer, deleteFinanceCategory, updateFinanceCategory, deleteFinanceEntry, getFinanceOverview, normalizeFinanceDate, updateFinanceEntry, updateFinanceAccount, } from './services/financeService.js';
+import { createFinanceAccount, createFinanceCategory, createFinanceEntry, createFinanceTransfer, archiveFinanceAccount, restoreFinanceAccount, deleteFinanceAccount, listFinanceAccounts, listFinanceCategories, deleteFinanceTransfer, getFinanceBalances, updateFinanceTransfer, deleteFinanceCategory, updateFinanceCategory, deleteFinanceEntry, getFinanceOverview, normalizeFinanceDate, updateFinanceEntry, updateFinanceAccount, } from './services/financeService.js';
 import { getAllMarkedDays, getMarkedDaysForMonth, getProjectStats, getTodayKey, syncMarkedDays, } from './services/marksService.js';
 import { getAllGoalDays, getGoalDaysForMonth, syncGoalDays, } from './services/goalsService.js';
 import { getNote, getNoteDatesForMonth, listUserNotes, saveNote } from './services/notesService.js';
@@ -670,6 +670,28 @@ app.post('/api/finance/accounts/:accountId/archive', requireAuth, (req, res) => 
         return;
     }
     res.json({ account });
+});
+app.post('/api/finance/accounts/:accountId/restore', requireAuth, (req, res) => {
+    try {
+        const accountId = Number(req.params.accountId);
+        if (!Number.isInteger(accountId) || accountId <= 0) {
+            res.status(400).json({ message: 'Некорректный счёт' });
+            return;
+        }
+        const account = restoreFinanceAccount(req.user.id, accountId);
+        if (!account) {
+            res.status(404).json({ message: 'Счёт не найден' });
+            return;
+        }
+        res.json({ account });
+    }
+    catch (error) {
+        if (error instanceof DbError) {
+            res.status(400).json({ message: error.message });
+            return;
+        }
+        throw error;
+    }
 });
 app.delete('/api/finance/accounts/:accountId', requireAuth, (req, res) => {
     const accountId = Number(req.params.accountId);
